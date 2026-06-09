@@ -1,0 +1,67 @@
+services:
+
+  # ── IB Gateway ────────────────────────────────────────────────────────────────
+  # Headless IBKR gateway — handles login and exposes the API on port 4004 (paper)
+  # or 4002 (live). VNC on 5900 for first-time setup / debugging.
+  # Image: https://github.com/gnzsnz/ib-gateway-docker
+  ib-gateway:
+    image: ghcr.io/gnzsnz/ib-gateway:stable
+    restart: unless-stopped
+    environment:
+      TWS_USERID:       ${IBKR_USERNAME}
+      TWS_PASSWORD:     ${IBKR_PASSWORD}
+      TRADING_MODE:     ${TRADING_MODE:-paper}   # paper | live
+      TWS_ACCEPT_INCOMING: "yes"
+      # Auto-restart the session when IB Gateway logs out (~24h)
+      RELOGIN_AFTER_SECONDS: "3600"
+    ports:
+      - "4002:4002"   # Live API port  (unused when TRADING_MODE=paper)
+      - "4004:4004"   # Paper API port (unused when TRADING_MODE=live)
+      - "5900:5900"   # VNC — connect with any VNC viewer for first-time setup
+    volumes:
+      - ib-gateway-data:/root/IBGateway
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 4004 || nc -z localhost 4002"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # ── PTOS IBKR Bot ─────────────────────────────────────────────────────────────
+  ptos-ibkr:
+    build: .
+    restart: unless-stopped
+    # Bound to localhost only — reachable by your existing Cloudflare Tunnel
+    # but not directly accessible from the internet.
+    ports:
+      - "127.0.0.1:5005:5005"
+    env_file:
+      - .env
+    environment:
+      # IB Gateway address — use service name since they share a network
+      IB_HOST: ib-gateway
+      IB_PORT: ${IB_PORT:-4004}   # Match TRADING_MODE: 4004=paper, 4002=live
+    depends_on:
+      ib-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:5005/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s   # Give time for IB Gateway to be ready
+
+  # ── Cloudflare Tunnel ─────────────────────────────────────────────────────────
+  # No cloudflared container needed here — use your existing Unraid tunnel.
+  # In the Cloudflare Zero Trust dashboard, add a new Public Hostname to your
+  # existing tunnel:
+  #   Subdomain: ptos  (or whatever you like)
+  #   Domain:    yourdomain.com
+  #   Service:   http://localhost:5005
+
+volumes:
+  ib-gateway-data:
+
+networks:
+  default:
+    name: ptos-ibkr-network
