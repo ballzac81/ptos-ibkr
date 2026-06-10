@@ -14,10 +14,13 @@ services:
       TWS_ACCEPT_INCOMING: "yes"
       # Auto-restart the session when IB Gateway logs out (~24h)
       RELOGIN_AFTER_SECONDS: "3600"
+      # Enable VNC so you can complete 2FA login — connect on port 5901
+      VNC_SERVER_PASSWORD: ${VNC_PASSWORD:-ibkr_vnc}
     ports:
       - "4002:4002"   # Live API port  (unused when TRADING_MODE=paper)
       - "4004:4004"   # Paper API port (unused when TRADING_MODE=live)
-      - "5901:5900"   # VNC — connect with any VNC viewer for first-time setup
+      - "5901:5900"   # VNC raw — remapped from 5900 to avoid Krusader conflict
+      - "6080:6080"   # noVNC web UI — open http://UNRAID_IP:6080 in browser for 2FA login
     volumes:
       - ib-gateway-data:/root/IBGateway
     healthcheck:
@@ -25,7 +28,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
-      start_period: 5m
+      start_period: 5m   # Allow time for manual 2FA login via VNC before health check
 
   # ── PTOS IBKR Bot ─────────────────────────────────────────────────────────────
   ptos-ibkr:
