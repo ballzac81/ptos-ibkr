@@ -17,7 +17,7 @@ services:
     ports:
       - "4002:4002"   # Live API port  (unused when TRADING_MODE=paper)
       - "4004:4004"   # Paper API port (unused when TRADING_MODE=live)
-      - "5900:5900"   # VNC — connect with any VNC viewer for first-time setup
+      - "5901:5900"   # VNC — connect with any VNC viewer for first-time setup
     volumes:
       - ib-gateway-data:/root/IBGateway
     healthcheck:
@@ -25,7 +25,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
-      start_period: 60s
+      start_period: 5m
 
   # ── PTOS IBKR Bot ─────────────────────────────────────────────────────────────
   ptos-ibkr:
