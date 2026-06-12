@@ -297,21 +297,23 @@ class IBKRTrader:
 
     def _price(self, ticker):
         contract = self._contract(ticker)
-        # Request snapshot — during hours returns last/bid; outside hours returns close
         # Use time.sleep (not ib.sleep) so the event loop thread stays free to process responses
-        try:
-            logger.info("[_price] requesting market data snapshot for %s", ticker)
-            td = self.ib.reqMktData(contract, "", True, False)
-            logger.info("[_price] waiting 10s for data...")
-            time.sleep(10)
-            price = td.last or td.close or td.bid or td.ask
-            self.ib.cancelMktData(contract)
-            logger.info("[_price] snapshot result for %s: last=%s close=%s bid=%s ask=%s",
-                        ticker, td.last, td.close, td.bid, td.ask)
-            if price and price > 0:
-                logger.info("Price for %s: %.4f", ticker, price)
-                return float(price)
-        except Exception as exc:
-            logger.warning("reqMktData failed for %s: %s", ticker, exc)
-        logger.error("Could not get price for %s", ticker)
+        # Try live data first (type 1), fall back to delayed (type 3) for paper/no-subscription accounts
+        for mkt_data_type, label in ((1, "live"), (3, "delayed")):
+            try:
+                logger.info("[_price] requesting %s market data snapshot for %s", label, ticker)
+                self.ib.reqMarketDataType(mkt_data_type)
+                td = self.ib.reqMktData(contract, "", True, False)
+                time.sleep(10)
+                price = td.last or td.close or td.bid or td.ask
+                self.ib.cancelMktData(contract)
+                logger.info("[_price] %s snapshot for %s: last=%s close=%s bid=%s ask=%s",
+                            label, ticker, td.last, td.close, td.bid, td.ask)
+                if price and price > 0:
+                    logger.info("Price for %s via %s: %.4f", ticker, label, price)
+                    return float(price)
+                logger.warning("[_price] %s snapshot returned no price for %s -- trying next type", label, ticker)
+            except Exception as exc:
+                logger.warning("[_price] %s reqMktData failed for %s: %s", label, ticker, exc)
+        logger.error("Could not get price for %s after trying live and delayed data", ticker)
         return None
